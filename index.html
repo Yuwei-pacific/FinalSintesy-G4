@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Multi-language Sentiment Treemap (D3)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+</head>
+
+<body>
+  <header>
+    <h1>Multi-language Sentiment Treemap</h1>
+    <div class="toolbar">
+      <button id="download-all" class="btn">Download all SVGs</button>
+    </div>
+    <div class="controls">
+
+      <div class="control">
+        <label for="transparency">Transparency control</label>
+        <select id="transparency">
+          <option>All</option>
+          <option>Positive</option>
+          <option>Neutral</option>
+          <option>Negative</option>
+          <option>PositiveNegative</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label>Uniform sentiment lightness (0.8)</label>
+        <div class="row">
+          <input id="uniform" type="checkbox" />
+        </div>
+      </div>
+
+      <!-- 单独一个 control：width -->
+      <div class="control">
+        <label for="wNum">width</label>
+        <div class="row">
+          <input id="wNum" type="number" min="200" max="1600" value="900" step="100" inputmode="numeric"
+            pattern="\d*" />
+        </div>
+      </div>
+
+      <!-- 单独一个 control：height -->
+      <div class="control">
+        <label for="hNum">height</label>
+        <div class="row">
+          <input id="hNum" type="number" min="200" max="2000" value="400" step="100" inputmode="numeric"
+            pattern="\d*" />
+        </div>
+      </div>
+
+      <div class="control">
+        <label>Sentiments to include</label>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" class="sentFilter" value="Positive" checked /> Positive</label>
+          <label class="chip"><input type="checkbox" class="sentFilter" value="Neutral" checked /> Neutral</label>
+          <label class="chip"><input type="checkbox" class="sentFilter" value="Negative" checked /> Negative</label>
+        </div>
+      </div>
+
+      <div class="control">
+        <label>Data source</label>
+        <div class="muted">Looks for <code>data.json</code> automatically. Falls back to demo data if not found.</div>
+      </div>
+
+    </div>
+  </header>
+
+  <main>
+    <div id="grid"><!-- language cards render here --></div>
+    <div class="legend" id="legend"></div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
