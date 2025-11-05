@@ -1,16 +1,16 @@
 (async function () {
   // ---------- Configuration ----------
-  const languages = ["en", "zh", "ko", "ja", "asia"];; // English, Chinese, Korean, Japanese
+  const languages = ["en", "zh", "ko", "ja", "asia", "all"]; // English, Chinese, Korean, Japanese + merged Asia
   const langLabels = {
     en: "🇬🇧English",
     zh: "🇨🇳Chinese",
     ko: "🇰🇷Korean",
     ja: "🇯🇵Japanese",
-    asia: "🌏 Asian (zh/ko/ja)"   // ← 新增标签
+    asia: "🌏 Asian (zh/ko/ja)",
+    all: "🌐 All languages"
   };
-  const DATA_URL = './mukbang_tags_20251024.csv'; // put your own dataset at the project root (optional)
+  const DATA_URL = './Mukbang Dataset Final MatchedNews.csv'; // put your own dataset at the project root (optional)
 
-  // ---------- Controls ----------
   // ---------- Controls ----------
   const $transparency = document.getElementById('transparency');
   const $uniform = document.getElementById('uniform');
@@ -57,7 +57,7 @@
     if (!res.ok) throw new Error('Fetch failed');
     let text = await res.text();
 
-    // 去除 UTF-8 BOM，避免表头变成 "\uFEFFYear" 之类
+    // 去除 UTF-8 BOM
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
 
     const rows = d3.csvParse(text);
@@ -97,7 +97,7 @@
     mukbang_vader_result = demoData();
   }
 
-  // ---------- 工具函数（放在同文件内，demoData() 之前均可） ----------
+  // ---------- 工具函数 ----------
   function clean(v) {
     return v == null ? '' : String(v).trim();
   }
@@ -122,13 +122,71 @@
     return 'Neutral';
   }
 
+  // ---------- 严格映射表与配色 ----------
+  // Tag 严格映射表（全部用小写键，便于大小写不敏感匹配）
+  const TAG_TO_DIMENSION = {
+    // Policy & Regulation
+    "government & platform policy": "Policy & Regulation",
+    "public health advocacy": "Policy & Regulation",
+    "labour & industry standards": "Policy & Regulation",
+    "copyright & intellectual property": "Policy & Regulation",
+    "economic & taxation issues": "Policy & Regulation",
+
+    // Entertainment & Celebrity
+    "celebrity participation": "Entertainment & Celebrity",
+    "brand promotion & commercial endorsement": "Entertainment & Celebrity",
+    "fanbase interaction & culture": "Entertainment & Celebrity",
+
+    // Platform & Commercial
+    "food performance/contest": "Platform & Commercial",
+    "scandal & controversy": "Platform & Commercial",
+    "platform growth & algorithm": "Platform & Commercial",
+    "sponsorship & partnership": "Platform & Commercial",
+    "viral trends & challenges": "Platform & Commercial",
+    "monetization model": "Platform & Commercial",
+
+    // Audience Psychology
+    "viewing motivation": "Audience Psychology",
+    "social connection": "Audience Psychology",
+    "emotional comfort (food/viewing)": "Audience Psychology",
+    "asmr/sensory experience": "Audience Psychology",
+    "parasocial engagement": "Audience Psychology",
+    "body image & self-perception": "Audience Psychology",
+
+    // Health & Fitness
+    "obesity & weight issues": "Health & Fitness",
+    "health risk awareness": "Health & Fitness",
+    "dietary trends & habits": "Health & Fitness",
+    "mental health & addiction": "Health & Fitness",
+    "physical challenge": "Health & Fitness",
+  };
+
+  // 每个 Dimension 的主色（可按需调整）
+  const DIMENSION_COLORS = {
+    "Policy & Regulation": "#1A49FF",
+    "Entertainment & Celebrity": "#E377C2",
+    "Platform & Commercial": "#F3C11B",
+    "Audience Psychology": "#00B767",
+    "Health & Fitness": "#E24103",
+    "Other": "#6B7280"
+  };
+
   // ---------- Render ----------
   render();
+
+  // 批量下载按钮（如果页面里有这个按钮）
+  if ($downloadAll) {
+    $downloadAll.addEventListener('click', () => {
+      document.querySelectorAll('.card[data-lang] .canvas svg').forEach(svg => {
+        const lang = svg.closest('.card')?.dataset?.lang || 'lang';
+        downloadSVG(svg, `treemap_${lang}.svg`);
+      });
+    });
+  }
 
   function render() {
     const width = Number($wNum.value);   // 从数字输入读取
     const height = Number($hNum.value);
-    // ... 其余逻辑不变
 
     const sentimentLightness = $uniform.checked
       ? { Positive: 1.0, Neutral: 1.0, Negative: 1.0 }
@@ -148,34 +206,45 @@
     const activeSentiments = new Set(selectedSentiments());
 
     for (const lang of languages) {
-      // 👇 关键：对 "asia" 做合并三语的特殊处理
+      // 对 "asia" 做合并三语的特殊处理
       const langData = (lang === 'asia')
         ? mukbang_vader_result.filter(d =>
           d.Published &&
           ['zh', 'ko', 'ja'].includes(d.Lang) &&
           activeSentiments.has(d.Sentiment)
         )
-        : mukbang_vader_result.filter(d =>
-          d.Published &&
-          d.Lang === lang &&
-          activeSentiments.has(d.Sentiment)
-        );
+        : (lang === 'all')
+          ? mukbang_vader_result.filter(d =>
+            d.Published &&
+            ['en', 'zh', 'ko', 'ja'].includes(d.Lang) &&
+            activeSentiments.has(d.Sentiment)
+          )
+          : mukbang_vader_result.filter(d =>
+            d.Published &&
+            d.Lang === lang &&
+            activeSentiments.has(d.Sentiment)
+          );
 
       const tagHierarchy = buildTagHierarchy(langData, { minCount: 2 });
-      const svg = createTreemap(tagHierarchy, { width, height }, sentimentLightness, sentimentOpacity);
+      const svg = createTreemap(
+        tagHierarchy,
+        { width, height },
+        sentimentLightness,
+        sentimentOpacity
+      );
 
       const card = document.createElement('div');
       card.className = 'card';
       card.dataset.lang = lang;
       card.innerHTML = `
-      <header>
-        <h2>${langLabels[lang] || lang}</h2>
-        <div class="toolbar">
-          <button class="btn btn-dl">Download SVG</button>
-        </div>
-      </header>
-      <div class="canvas"></div>
-    `;
+        <header>
+          <h2>${langLabels[lang] || lang}</h2>
+          <div class="toolbar">
+            <button class="btn btn-dl">Download SVG</button>
+          </div>
+        </header>
+        <div class="canvas"></div>
+      `;
       card.querySelector('.canvas').appendChild(svg);
       card.querySelector('.btn-dl').addEventListener('click', () => downloadSVG(svg, `treemap_${lang}.svg`));
       $grid.appendChild(card);
@@ -193,29 +262,19 @@
     // 可选：全局卡片/子块间距
     { categoryGap = 1, tagGap = 0, childGap = 0 } = {}
   ) {
-    // ===== 1) 分类主色 =====
-    function getColorCategory(name) {
-      if (/(Health|Diet|Body|Psychological|Mental|Psychology|Emotional|Spirit|Safety|Risk|Awareness|Concern|Wellness)/i.test(name))
-        return { category: "Mental&Physical Health", color: "#E24103" };
-      if (/(Social|Public|Moral|Community|Youth|Society|Culture|Cultural|Art|Heritage|Tradition|Lifestyle|Norms|Discussion|Reflection|Phenomenon|Generation)/i.test(name))
-        return { category: "Social&Cultural", color: "#00B767" };
-      if (/(Business|Commercial|Economy|Industry|Model|Opportunity|Media|Broadcast|Streaming|Influencer|Communication|Platform|Network|Digital|Online|Fan|Trending|Trends)/i.test(name))
-        return { category: "Media&Economy", color: "#D0DF02" };
-      if (/(Education|Research|Study|Learning|Teaching|Knowledge|Innovation|Technology|AI|Science)/i.test(name))
-        return { category: "Educational&Technology", color: "#E377C2" };
-      return { category: "Other", color: "#1A49FF" };
-    }
-
+    // ===== 1) 严格映射到 Dimension 并赋主色 =====
     const enriched = (tagHierarchy.children || []).map(d => {
-      const { category, color } = getColorCategory(d.name);
-      return { ...d, category, color };
+      const key = (d.name || "").toLowerCase().trim();
+      const dimension = TAG_TO_DIMENSION[key] || "Other";
+      const color = DIMENSION_COLORS[dimension] || DIMENSION_COLORS["Other"];
+      return { ...d, dimension, color };
     });
 
-    const grouped = d3.group(enriched, d => d.category);
+    const grouped = d3.group(enriched, d => d.dimension);
     const groupedHierarchy = {
       name: "Tags",
-      children: Array.from(grouped, ([category, values]) => ({
-        name: category,
+      children: Array.from(grouped, ([dimension, values]) => ({
+        name: dimension,
         color: values[0].color,
         children: values
       }))
@@ -245,12 +304,6 @@
       .domain(["positive", "neutral", "negative"])
       .range([Positive, Neutral, Negative]);
 
-    // function adjustColor(baseColor, sentiment /* 'positive'|'neutral'|'negative' */) {
-    //   const c = d3.lab(baseColor);
-    //   const l = (lightnessScale(sentiment) || 0.8) * 100;
-    //   return d3.lab(l, c.a, c.b).formatRgb();
-    // }
-
     function adjustColor(baseColor, sentiment) {
       const base = d3.lab(baseColor);
       const f = lightnessScale(sentiment) ?? 1.0; // 从比例表取出 (默认 1)
@@ -258,7 +311,7 @@
       // 用相对因子调整亮度，而不是覆盖绝对值
       let newL = base.l * f;
 
-      // 做合理钳制，防止太白或太黑
+      // 合理钳制
       newL = Math.max(25, Math.min(90, newL));
 
       return d3.lab(newL, base.a, base.b).formatRgb();
@@ -280,21 +333,17 @@
     const defs = svg.append("defs");
 
     // ===== 5) 圆角函数（更自然：与尺寸/间距联动）=====
-    // 可与你的 tagGap 联动，防止太鼓
     const MIN_R = 2;
     const MAX_R = 12;
-    const rScale = d3.scaleSqrt()  // 小块更温和
-      .domain([0, 80])             // 0~80px 的最短边范围（按你的图大小可调）
+    const rScale = d3.scaleSqrt()
+      .domain([0, 80])
       .range([0, MAX_R]);
 
     function cornerRadius(d, tagGap = 6) {
       const w = d.x1 - d.x0, h = d.y1 - d.y0;
       const s = Math.min(w, h);
-      // 平滑半径
       let r = Math.max(MIN_R, rScale(s));
-      // 不超过最短边的一半
       r = Math.min(r, s * 0.5);
-      // 不超过外缝太多（避免角“鼓出来”）
       r = Math.min(r, tagGap * 1.2);
       return r;
     }
@@ -311,14 +360,13 @@
       .attr("width", d => d.x1 - d.x0)
       .attr("height", d => d.y1 - d.y0)
       .attr("fill", "#ffffffff")
-      // .attr("stroke", d => d.data.color)
       .attr("stroke-width", 2);
 
     g1.append("text")
       .attr("x", 6)
       .attr("y", 18)
       .attr("font-size", 18)
-      .attr("font-family", "'PPRightGrotesk-WideBold', sans-serif") // 👈 改这里！
+      .attr("font-family", "'PPRightGrotesk-WideBold', sans-serif")
       .attr("font-weight", 800)
       .attr("fill", d => d.data.color)
       .text(d => d.data.name);
@@ -336,7 +384,7 @@
       const w = d.x1 - d.x0, h = d.y1 - d.y0;
       const rOuter = cornerRadius(d);
 
-      // 1) 外层圆角卡片（可见）
+      // 1) 外层圆角卡片
       group.append("rect")
         .attr("width", w)
         .attr("height", h)
@@ -344,7 +392,7 @@
         .attr("ry", rOuter)
         .attr("fill", "#fff");
 
-      // 2) 内部 inset + 内圆角裁剪（让角更自然）
+      // 2) 内部 inset + 内圆角裁剪
       const inset = Math.min(rOuter * 0.6, Math.max(2, tagGap / 2));
       const rInner = Math.max(0, rOuter - inset);
 
@@ -364,7 +412,7 @@
         .attr("transform", `translate(${inset},${inset})`)
         .attr("clip-path", `url(#${contentClipId})`);
 
-      // 4) depth=3 子块（坐标相对父卡片 0,0）
+      // 4) depth=3 子块
       const x0 = d.x0, y0 = d.y0;
       const children = d.children || [];
 
@@ -383,7 +431,7 @@
         })
         .attr("stroke", "none");
 
-      // 5) Tag 文本（按空格强制换行，不做长度判定）
+      // 5) Tag 文本（按空格强制换行）
       const innerW = Math.max(0, w - 2 * inset);
       const innerH = Math.max(0, h - 2 * inset);
       const MIN_W = 80, MIN_H = 40;
@@ -395,15 +443,15 @@
 
         const label = content.append("text")
           .attr("x", pad)
-          .attr("y", pad + fontSize) // 第一行基线
+          .attr("y", pad + fontSize)
           .attr("font-size", fontSize)
           .attr("font-weight", 400)
-          .attr("font-family", "'PPRightGrotesk-Medium', sans-serif") // 👈 改这里！
+          .attr("font-family", "'PPRightGrotesk-Medium', sans-serif")
           .attr("fill", "#fff")
           .attr("pointer-events", "none");
 
         const raw = d.data.name || "";
-        const lines = raw.split(/\s+/).filter(Boolean); // ← 遇空格就分行
+        const lines = raw.split(/\s+/).filter(Boolean);
 
         lines.forEach((txt, idx) => {
           label.append("tspan")
@@ -427,7 +475,7 @@
     return svg.node();
   }
 
-  // 与你在 Observable 中一致的层级构建逻辑（支持 Tag1~Tag4）
+  // 层级构建逻辑（支持 Tag1~Tag4）
   function buildTagHierarchy(data, { minCount = 2 } = {}) {
     const tagHierarchy = { name: "Tags", children: [] };
 
@@ -497,14 +545,37 @@
     a.remove(); URL.revokeObjectURL(url);
   }
 
-  // Demo dataset (only used when data.json is missing)
+  // Demo dataset (only used when data.csv is missing)
   function demoData() {
     const rows = [];
     const tags = [
-      'Health & Wellness', 'Mental Health', 'Diet Culture', 'Streaming Economy', 'Influencer Culture', 'Youth Culture', 'Traditional Food', 'AI & Innovation', 'Education Systems', 'Online Platforms', 'Public Discussion', 'Cultural Heritage'
+      'Government & Platform Policy',
+      'Public Health Advocacy',
+      'Labour & Industry Standards',
+      'Celebrity Participation',
+      'Brand Promotion & Commercial Endorsement',
+      'Fanbase Interaction & Culture',
+      'Food Performance/Contest',
+      'Scandal & Controversy',
+      'Platform Growth & Algorithm',
+      'Sponsorship & Partnership',
+      'Viral Trends & Challenges',
+      'Monetization Model',
+      'Viewing Motivation',
+      'Social Connection',
+      'Emotional Comfort (Food/Viewing)',
+      'ASMR/Sensory Experience',
+      'Parasocial Engagement',
+      'Body Image & Self-perception',
+      'Obesity & Weight Issues',
+      'Health Risk Awareness',
+      'Dietary Trends & Habits',
+      'Mental Health & Addiction',
+      'Physical Challenge'
     ];
     const sents = ['Positive', 'Neutral', 'Negative'];
     for (const lang of languages) {
+      if (lang === 'asia') continue; // demo 按单语造，合并时自动取 zh/ko/ja
       for (const tag of tags) {
         for (const s of sents) {
           const n = Math.floor(Math.random() * 6); // 0..5 occurrences
