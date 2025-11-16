@@ -185,6 +185,19 @@
   }
 
   function render() {
+    console.log(
+      "Audience Psychology 新闻：",
+      mukbang_vader_result
+        .filter(d => {
+          const tags = [d.Tag1, d.Tag2, d.Tag3, d.Tag4].filter(Boolean);
+          return tags.some(t => TAG_TO_DIMENSION[t.toLowerCase()] === "Audience Psychology");
+        })
+        .map(d => ({
+          title: d.Title_en || d.Title,
+          url: d.Link
+        }))
+    );//打印
+
     const width = Number($wNum.value);   // 从数字输入读取
     const height = Number($hNum.value);
 
